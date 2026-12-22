@@ -17,6 +17,9 @@ ROOT.mkdir(parents=True, exist_ok=True)
 SHADER_IDS = (-6752853195891321129, -3333330928057165289,
               -2201932135457296856, 839317541599106419,
               6276975003217442154)
+OPTIONAL_SHADER_IDS = (-6752853195891321129, -723329848025175956,
+                       -2201932135457296856, -3333330928057165289,
+                       6276975003217442154, 839317541599106419)
 COLOR_FILES = {'red':'red.txt','yellow':'yellow.txt','blue':'blue.txt',
                'coldblue':'coldblue.txt','green':'green.txt','purple':'purple.txt'}
 TEMPLATE_BASE = 'https://raw.githubusercontent.com/madmadaldyn459-rgb/UABE/main/shader_colors/'
@@ -78,14 +81,14 @@ def save_env(env, output):
     file_obj=getattr(env,'file',None)
     save=getattr(file_obj,'save',None)
     if callable(save):
-        raw=save(packer='original')
+        raw=save(packer='lzma')
         if isinstance(raw,(bytes,bytearray,memoryview)):
             Path(output).write_bytes(bytes(raw)); return
     files=getattr(env,'files',None)
     if isinstance(files,dict):
         candidates=[x for x in files.values() if callable(getattr(x,'save',None))]
         if len(candidates)==1:
-            raw=candidates[0].save(packer='original')
+            raw=candidates[0].save(packer='lzma')
             if isinstance(raw,(bytes,bytearray,memoryview)):
                 Path(output).write_bytes(bytes(raw)); return
     raise TypeError('تعذر حفظ الملف بصيغة Unity المدعومة.')
@@ -147,47 +150,86 @@ def upload():
     flash('تم تحميل الملف بنجاح. اختر الأداة التي تريد استخدامها.','success')
     return redirect(url_for('dashboard'))
 
+
+@app.post('/replace')
+@login_required
+def replace_file():
+    require_csrf()
+    f=request.files.get('file')
+    if not f or not f.filename:
+        flash('اختر ملف Shader للاستبدال.','error')
+        return redirect(url_for('dashboard'))
+    name=secure_filename(f.filename)
+    if not name:
+        flash('اسم الملف غير صالح.','error')
+        return redirect(url_for('dashboard'))
+    folder=workspace()
+    if not folder:
+        abort(400)
+    old=current_file()
+    target=folder/name
+    if old and old != target:
+        old.unlink(missing_ok=True)
+    f.save(target)
+    session['filename']=name
+    record('تم استبدال ملف العمل: '+name)
+    flash('تم استبدال الملف بنجاح.','success')
+    return redirect(url_for('dashboard'))
+
+@app.post('/cancel-file')
+@login_required
+def cancel_file():
+    require_csrf()
+    folder=workspace()
+    if folder:
+        for child in folder.iterdir():
+            if child.is_file() or child.is_symlink(): child.unlink(missing_ok=True)
+            elif child.is_dir(): shutil.rmtree(child,ignore_errors=True)
+    session.pop('filename',None)
+    record('تم إلغاء ملف العمل')
+    flash('تم إلغاء الملف. يمكنك رفع ملف جديد.','success')
+    return redirect(url_for('dashboard'))
+
 @app.post('/tool')
 @login_required
 def special_tool():
     require_csrf()
     try:
-        action=request.form.get('action',''); env=load_env(); folder=workspace(); source=current_file()
-        if action=='wallhack':
-            matched=changed=values=0
-            for obj in env.objects:
-                if type_name(obj).casefold()!='meshcollider': continue
-                matched+=1; data=obj.parse_as_dict()
-                if isinstance(data,dict):
-                    n=false_to_true(data)
-                    if n: obj.patch(data); changed+=1; values+=n
-            if not changed: raise ValueError(f'لم تتغير قيم. عناصر MeshCollider الموجودة: {matched}.')
-            message=f'تم تجهيز تعديل الجدران: {changed} عنصر، وتغيير {values} قيمة.'
-            suffix='WALLHACK'
-        elif action=='location':
+        action=request.form.get('action','')
+        env=load_env()
+        folder=workspace()
+        source=current_file()
+        if action in ('location','optional'):
             color=request.form.get('shader_color','').strip().lower()
             filename=COLOR_FILES.get(color)
-            if not filename: raise ValueError('اختر لون كشف صحيحاً.')
+            if not filename:
+                raise ValueError()
+            ids = OPTIONAL_SHADER_IDS if action == 'optional' else SHADER_IDS
             objects={int(o.path_id):o for o in env.objects}
-            missing=[pid for pid in SHADER_IDS if pid not in objects]
-            if missing: raise ValueError('PathID غير موجودة داخل الملف: '+', '.join(map(str,missing)))
-            for pid in SHADER_IDS:
-                if type_name(objects[pid]).casefold()!='shader':
-                    raise ValueError(f'العنصر {pid} ليس Shader بل {type_name(objects[pid])}.')
+            if any(pid not in objects for pid in ids):
+                raise ValueError()
+            if any(type_name(objects[pid]).casefold()!='shader' for pid in ids):
+                raise ValueError()
             req=urllib.request.Request(TEMPLATE_BASE+filename,headers={'User-Agent':'ZYRON/1.0'})
-            with urllib.request.urlopen(req,timeout=25) as response: raw=response.read(2*1024*1024+1)
-            if len(raw)>2*1024*1024: raise ValueError('ملف اللون أكبر من الحجم المسموح.')
+            with urllib.request.urlopen(req,timeout=25) as response:
+                raw=response.read(2*1024*1024+1)
+            if len(raw)>2*1024*1024:
+                raise ValueError()
             template=json.loads(raw.decode('utf-8-sig'))
-            if not isinstance(template,dict): raise ValueError('ملف اللون يجب أن يحتوي JSON object.')
-            for pid in SHADER_IDS: objects[pid].patch(json.loads(json.dumps(template)))
-            message=f'تم تجهيز كشف الأماكن باللون {color}: تم تعديل {len(SHADER_IDS)} عناصر.'
-            suffix='LOCATION_'+color.upper()
-        else: raise ValueError('الأداة غير معروفة.')
-        output=folder/f'{source.stem}_{suffix}{source.suffix}'
-        save_env(env,output); session['filename']=output.name; record(message)
-        flash(message+' تم حفظ نسخة جديدة.','success')
-    except Exception as e:
-        flash('تعذر تنفيذ الأداة: '+str(e)[:350],'error')
+            if not isinstance(template,dict):
+                raise ValueError()
+            for pid in ids:
+                objects[pid].patch(json.loads(json.dumps(template)))
+            suffix=('OPTIONAL_' if action == 'optional' else '')+'LOCATION_'+color.upper()
+            output=folder/f'{source.stem}_{suffix}{source.suffix}'
+            save_env(env,output)
+            session['filename']=output.name
+            record('تم صنع كشف أماكن بنجاح')
+            flash('تم صنع كشف أماكن بنجاح','success')
+        else:
+            raise ValueError()
+    except Exception:
+        flash('فشل الصنع، تأكد من رفع الملف الصحيح.','error')
     return redirect(url_for('dashboard'))
 
 @app.get('/download')
