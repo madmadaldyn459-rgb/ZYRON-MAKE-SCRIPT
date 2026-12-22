@@ -1,0 +1,203 @@
+import os, re, json, secrets, shutil, urllib.request
+from pathlib import Path
+from functools import wraps
+import ArisuFxPy
+from flask import Flask, request, redirect, url_for, session, flash, render_template, send_file, abort
+from werkzeug.utils import secure_filename
+
+app = Flask(__name__)
+app.secret_key = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
+app.config.update(MAX_CONTENT_LENGTH=100*1024*1024, SESSION_COOKIE_HTTPONLY=True,
+                  SESSION_COOKIE_SAMESITE='Lax',
+                  SESSION_COOKIE_SECURE=os.environ.get('COOKIE_SECURE','true').lower()=='true',
+                  PERMANENT_SESSION_LIFETIME=60*60*8)
+SITE_PASSWORD = os.environ.get('SITE_PASSWORD','')
+ROOT = Path(os.environ.get('UPLOAD_DIR','/tmp/zyron_workspaces'))
+ROOT.mkdir(parents=True, exist_ok=True)
+SHADER_IDS = (-6752853195891321129, -3333330928057165289,
+              -2201932135457296856, 839317541599106419,
+              6276975003217442154)
+COLOR_FILES = {'red':'red.txt','yellow':'yellow.txt','blue':'blue.txt',
+               'coldblue':'coldblue.txt','green':'green.txt','purple':'purple.txt'}
+TEMPLATE_BASE = 'https://raw.githubusercontent.com/madmadaldyn459-rgb/UABE/main/shader_colors/'
+
+
+def csrf_token():
+    if not session.get('csrf'): session['csrf'] = secrets.token_urlsafe(32)
+    return session['csrf']
+
+def csrf_ok():
+    return bool(session.get('csrf') and secrets.compare_digest(session['csrf'], request.form.get('csrf','')))
+
+def require_csrf():
+    if not csrf_ok(): abort(400, 'انتهت صلاحية الطلب. حدّث الصفحة وحاول مجدداً.')
+
+def login_required(fn):
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        if not session.get('authenticated'): return redirect(url_for('login'))
+        return fn(*args, **kwargs)
+    return wrapped
+
+def workspace():
+    token=session.get('workspace')
+    if not token or not re.fullmatch(r'[a-f0-9]{48}',token): return None
+    p=(ROOT/token).resolve()
+    return p if p.parent==ROOT.resolve() and p.is_dir() else None
+
+def current_file():
+    folder=workspace(); name=session.get('filename')
+    if not folder or not name: return None
+    p=(folder/name).resolve()
+    return p if p.parent==folder.resolve() and p.is_file() else None
+
+def load_env():
+    p=current_file()
+    if not p: raise ValueError('ارفع ملف Unity أولاً.')
+    return ArisuFxPy.load(str(p))
+
+def type_name(obj):
+    try: return obj.type.name
+    except Exception: return 'Unknown'
+
+def false_to_true(value):
+    count=0
+    if isinstance(value,dict):
+        for k,v in list(value.items()):
+            if v is False: value[k]=True; count+=1
+            elif isinstance(v,str) and v.casefold()=='false': value[k]='true'; count+=1
+            else: count+=false_to_true(v)
+    elif isinstance(value,list):
+        for i,v in enumerate(value):
+            if v is False: value[i]=True; count+=1
+            elif isinstance(v,str) and v.casefold()=='false': value[i]='true'; count+=1
+            else: count+=false_to_true(v)
+    return count
+
+def save_env(env, output):
+    file_obj=getattr(env,'file',None)
+    save=getattr(file_obj,'save',None)
+    if callable(save):
+        raw=save(packer='original')
+        if isinstance(raw,(bytes,bytearray,memoryview)):
+            Path(output).write_bytes(bytes(raw)); return
+    files=getattr(env,'files',None)
+    if isinstance(files,dict):
+        candidates=[x for x in files.values() if callable(getattr(x,'save',None))]
+        if len(candidates)==1:
+            raw=candidates[0].save(packer='original')
+            if isinstance(raw,(bytes,bytearray,memoryview)):
+                Path(output).write_bytes(bytes(raw)); return
+    raise TypeError('تعذر حفظ الملف بصيغة Unity المدعومة.')
+
+def record(message):
+    items=session.get('history',[]); items.insert(0,message); session['history']=items[:12]
+
+@app.after_request
+def security_headers(response):
+    response.headers['X-Content-Type-Options']='nosniff'
+    response.headers['X-Frame-Options']='DENY'
+    response.headers['Referrer-Policy']='same-origin'
+    response.headers['Cache-Control']='no-store'
+    return response
+
+@app.get('/')
+def home():
+    if not session.get('authenticated'): return redirect(url_for('login'))
+    return redirect(url_for('dashboard'))
+
+@app.route('/login',methods=['GET','POST'])
+def login():
+    if request.method=='POST':
+        require_csrf()
+        if not SITE_PASSWORD:
+            flash('إعداد كلمة المرور غير مكتمل. أضف SITE_PASSWORD في إعدادات الاستضافة.','error')
+        elif secrets.compare_digest(request.form.get('password',''),SITE_PASSWORD):
+            session.clear(); session['authenticated']=True; session['csrf']=secrets.token_urlsafe(32)
+            session['workspace']=secrets.token_hex(24); session['history']=[]
+            (ROOT/session['workspace']).mkdir(parents=True,exist_ok=True)
+            return redirect(url_for('dashboard'))
+        else: flash('كلمة المرور غير صحيحة.','error')
+    return render_template('login.html',csrf=csrf_token())
+
+@app.post('/logout')
+@login_required
+def logout():
+    require_csrf(); folder=workspace()
+    if folder: shutil.rmtree(folder,ignore_errors=True)
+    session.clear(); return redirect(url_for('login'))
+
+@app.route('/dashboard',methods=['GET'])
+@login_required
+def dashboard():
+    p=current_file()
+    return render_template('dashboard.html',csrf=csrf_token(),filename=p.name if p else None,
+                           file_size=p.stat().st_size if p else 0,history=session.get('history',[]))
+
+@app.post('/upload')
+@login_required
+def upload():
+    require_csrf(); f=request.files.get('file')
+    if not f or not f.filename: flash('اختر ملف Unity أولاً.','error'); return redirect(url_for('dashboard'))
+    name=secure_filename(f.filename)
+    if not name: flash('اسم الملف غير صالح.','error'); return redirect(url_for('dashboard'))
+    folder=workspace(); target=folder/name
+    f.save(target); session['filename']=name
+    record('تم تحميل ملف العمل: '+name)
+    flash('تم تحميل الملف بنجاح. اختر الأداة التي تريد استخدامها.','success')
+    return redirect(url_for('dashboard'))
+
+@app.post('/tool')
+@login_required
+def special_tool():
+    require_csrf()
+    try:
+        action=request.form.get('action',''); env=load_env(); folder=workspace(); source=current_file()
+        if action=='wallhack':
+            matched=changed=values=0
+            for obj in env.objects:
+                if type_name(obj).casefold()!='meshcollider': continue
+                matched+=1; data=obj.parse_as_dict()
+                if isinstance(data,dict):
+                    n=false_to_true(data)
+                    if n: obj.patch(data); changed+=1; values+=n
+            if not changed: raise ValueError(f'لم تتغير قيم. عناصر MeshCollider الموجودة: {matched}.')
+            message=f'تم تجهيز تعديل الجدران: {changed} عنصر، وتغيير {values} قيمة.'
+            suffix='WALLHACK'
+        elif action=='location':
+            color=request.form.get('shader_color','').strip().lower()
+            filename=COLOR_FILES.get(color)
+            if not filename: raise ValueError('اختر لون كشف صحيحاً.')
+            objects={int(o.path_id):o for o in env.objects}
+            missing=[pid for pid in SHADER_IDS if pid not in objects]
+            if missing: raise ValueError('PathID غير موجودة داخل الملف: '+', '.join(map(str,missing)))
+            for pid in SHADER_IDS:
+                if type_name(objects[pid]).casefold()!='shader':
+                    raise ValueError(f'العنصر {pid} ليس Shader بل {type_name(objects[pid])}.')
+            req=urllib.request.Request(TEMPLATE_BASE+filename,headers={'User-Agent':'ZYRON/1.0'})
+            with urllib.request.urlopen(req,timeout=25) as response: raw=response.read(2*1024*1024+1)
+            if len(raw)>2*1024*1024: raise ValueError('ملف اللون أكبر من الحجم المسموح.')
+            template=json.loads(raw.decode('utf-8-sig'))
+            if not isinstance(template,dict): raise ValueError('ملف اللون يجب أن يحتوي JSON object.')
+            for pid in SHADER_IDS: objects[pid].patch(json.loads(json.dumps(template)))
+            message=f'تم تجهيز كشف الأماكن باللون {color}: تم تعديل {len(SHADER_IDS)} عناصر.'
+            suffix='LOCATION_'+color.upper()
+        else: raise ValueError('الأداة غير معروفة.')
+        output=folder/f'{source.stem}_{suffix}{source.suffix}'
+        save_env(env,output); session['filename']=output.name; record(message)
+        flash(message+' تم حفظ نسخة جديدة.','success')
+    except Exception as e:
+        flash('تعذر تنفيذ الأداة: '+str(e)[:350],'error')
+    return redirect(url_for('dashboard'))
+
+@app.get('/download')
+@login_required
+def download():
+    p=current_file()
+    if not p: abort(404)
+    return send_file(p,as_attachment=True,download_name=p.name)
+
+@app.errorhandler(413)
+def too_large(_): return 'حجم الملف يتجاوز الحد المسموح (100 MB).',413
+
+if __name__=='__main__': app.run(host='0.0.0.0',port=int(os.environ.get('PORT','5000')))
