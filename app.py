@@ -24,6 +24,14 @@ COLOR_FILES = {'red':'red.txt','yellow':'yellow.txt','blue':'blue.txt',
                'coldblue':'coldblue.txt','green':'green.txt','purple':'purple.txt'}
 TEMPLATE_BASE = 'https://raw.githubusercontent.com/madmadaldyn459-rgb/UABE/main/shader_colors/'
 
+TEXT = {
+'ar': {'logout':'خروج','tag':'ZYRON SCRIPT MAKER','title':'صنع كشف الأماكن','subtitle':'اختر نوع كشف الأماكن للبدء.','shader':'صنع كشف أماكن لـ SHADER','optional':'صنع كشف أماكن لـ OPTIONAL','shader_desc':'ارفع ملف Shader ثم اختر لون الكشف.','optional_desc':'ارفع ملف Optional ثم اختر لون الكشف.','upload_shader':'رفع ملف Shader','upload_optional':'رفع ملف Optional','choose_file':'اختيار الملف','no_file':'لم يتم اختيار ملف','color':'اختر لون الكشف','red':'أحمر','yellow':'أصفر','blue':'أزرق','coldblue':'أزرق بارد','green':'أخضر','purple':'بنفسجي','make':'ابدأ صنع كشف الأماكن','download':'تنزيل الملف المعدل','cancel':'إلغاء الملف','replace':'استبدال الملف','success':'تم صنع كشف أماكن بنجاح','failure':'فشل الصنع، تأكد من رفع الملف الصحيح.','file':'الملف الحالي','login_sub':'تسجيل الدخول إلى ZYRON','password':'كلمة المرور','password_hint':'أدخل كلمة المرور','enter':'دخول','wrong_password':'كلمة المرور غير صحيحة.','password_missing':'إعداد كلمة المرور غير مكتمل.','upload_error':'اختر الملف الصحيح أولاً.','replace_ok':'تم استبدال الملف بنجاح.','cancel_ok':'تم إلغاء الملف. يمكنك اختيار أداة جديدة.','upload_hint':'اختر ملفاً مناسباً للأداة المحددة.','back':'العودة لاختيار الأداة','language':'English'},
+'en': {'logout':'Log out','tag':'ZYRON SCRIPT MAKER','title':'Location ESP Maker','subtitle':'Choose the location tool to get started.','shader':'Make Location ESP for SHADER','optional':'Make Location ESP for OPTIONAL','shader_desc':'Upload a Shader file, then choose the ESP color.','optional_desc':'Upload an Optional file, then choose the ESP color.','upload_shader':'Upload Shader file','upload_optional':'Upload Optional file','choose_file':'Choose file','no_file':'No file selected','color':'Choose ESP color','red':'Red','yellow':'Yellow','blue':'Blue','coldblue':'Cold blue','green':'Green','purple':'Purple','make':'Create Location ESP','download':'Download modified file','cancel':'Cancel file','replace':'Replace file','success':'Location ESP created successfully','failure':'Creation failed. Make sure you uploaded the correct file.','file':'Current file','login_sub':'Sign in to ZYRON','password':'Password','password_hint':'Enter password','enter':'Sign in','wrong_password':'Incorrect password.','password_missing':'Password is not configured.','upload_error':'Choose the correct file first.','replace_ok':'File replaced successfully.','cancel_ok':'File cancelled. You can choose another tool.','upload_hint':'Choose a file for the selected tool.','back':'Back to tool selection','language':'العربية'}
+}
+
+
+def tr(key):
+    return TEXT.get(session.get('lang','ar'),TEXT['ar']).get(key,key)
 
 def csrf_token():
     if not session.get('csrf'): session['csrf'] = secrets.token_urlsafe(32)
@@ -114,14 +122,14 @@ def login():
     if request.method=='POST':
         require_csrf()
         if not SITE_PASSWORD:
-            flash('إعداد كلمة المرور غير مكتمل. أضف SITE_PASSWORD في إعدادات الاستضافة.','error')
+            flash(tr('password_missing'),'error')
         elif secrets.compare_digest(request.form.get('password',''),SITE_PASSWORD):
             session.clear(); session['authenticated']=True; session['csrf']=secrets.token_urlsafe(32)
             session['workspace']=secrets.token_hex(24); session['history']=[]
             (ROOT/session['workspace']).mkdir(parents=True,exist_ok=True)
             return redirect(url_for('dashboard'))
-        else: flash('كلمة المرور غير صحيحة.','error')
-    return render_template('login.html',csrf=csrf_token())
+        else: flash(tr('wrong_password'),'error')
+    return render_template('login.html',csrf=csrf_token(),t=TEXT.get(session.get('lang','ar'),TEXT['ar']),lang=session.get('lang','ar'))
 
 @app.post('/logout')
 @login_required
@@ -135,7 +143,7 @@ def logout():
 def dashboard():
     p=current_file()
     return render_template('dashboard.html',csrf=csrf_token(),filename=p.name if p else None,
-                           file_size=p.stat().st_size if p else 0,history=session.get('history',[]))
+                           file_size=p.stat().st_size if p else 0,history=session.get('history',[]),t=TEXT.get(session.get('lang','ar'),TEXT['ar']),lang=session.get('lang','ar'))
 
 @app.post('/upload')
 @login_required
@@ -173,7 +181,7 @@ def replace_file():
     f.save(target)
     session['filename']=name
     record('تم استبدال ملف العمل: '+name)
-    flash('تم استبدال الملف بنجاح.','success')
+    flash(tr('replace_ok'),'success')
     return redirect(url_for('dashboard'))
 
 @app.post('/cancel-file')
@@ -187,7 +195,7 @@ def cancel_file():
             elif child.is_dir(): shutil.rmtree(child,ignore_errors=True)
     session.pop('filename',None)
     record('تم إلغاء ملف العمل')
-    flash('تم إلغاء الملف. يمكنك رفع ملف جديد.','success')
+    flash(tr('cancel_ok'),'success')
     return redirect(url_for('dashboard'))
 
 @app.post('/tool')
@@ -196,41 +204,46 @@ def special_tool():
     require_csrf()
     try:
         action=request.form.get('action','')
-        env=load_env()
+        if action not in ('location','optional'): raise ValueError()
+        color=request.form.get('shader_color','').strip().lower()
+        filename=COLOR_FILES.get(color)
+        if not filename: raise ValueError()
+        f=request.files.get('file')
+        if not f or not f.filename: raise ValueError()
+        name=secure_filename(f.filename)
+        if not name: raise ValueError()
         folder=workspace()
-        source=current_file()
-        if action in ('location','optional'):
-            color=request.form.get('shader_color','').strip().lower()
-            filename=COLOR_FILES.get(color)
-            if not filename:
-                raise ValueError()
-            ids = OPTIONAL_SHADER_IDS if action == 'optional' else SHADER_IDS
-            objects={int(o.path_id):o for o in env.objects}
-            if any(pid not in objects for pid in ids):
-                raise ValueError()
-            if any(type_name(objects[pid]).casefold()!='shader' for pid in ids):
-                raise ValueError()
-            req=urllib.request.Request(TEMPLATE_BASE+filename,headers={'User-Agent':'ZYRON/1.0'})
-            with urllib.request.urlopen(req,timeout=25) as response:
-                raw=response.read(2*1024*1024+1)
-            if len(raw)>2*1024*1024:
-                raise ValueError()
-            template=json.loads(raw.decode('utf-8-sig'))
-            if not isinstance(template,dict):
-                raise ValueError()
-            for pid in ids:
-                objects[pid].patch(json.loads(json.dumps(template)))
-            suffix=('OPTIONAL_' if action == 'optional' else '')+'LOCATION_'+color.upper()
-            output=folder/f'{source.stem}_{suffix}{source.suffix}'
-            save_env(env,output)
-            session['filename']=output.name
-            record('تم صنع كشف أماكن بنجاح')
-            flash('تم صنع كشف أماكن بنجاح','success')
-        else:
-            raise ValueError()
+        if not folder: raise ValueError()
+        source=folder/name
+        f.save(source)
+        env=ArisuFxPy.load(str(source))
+        ids=OPTIONAL_SHADER_IDS if action=='optional' else SHADER_IDS
+        objects={int(o.path_id):o for o in env.objects}
+        if any(pid not in objects for pid in ids): raise ValueError()
+        if any(type_name(objects[pid]).casefold()!='shader' for pid in ids): raise ValueError()
+        req=urllib.request.Request(TEMPLATE_BASE+filename,headers={'User-Agent':'ZYRON/1.0'})
+        with urllib.request.urlopen(req,timeout=25) as response: raw=response.read(2*1024*1024+1)
+        if len(raw)>2*1024*1024: raise ValueError()
+        template=json.loads(raw.decode('utf-8-sig'))
+        if not isinstance(template,dict): raise ValueError()
+        for pid in ids: objects[pid].patch(json.loads(json.dumps(template)))
+        suffix=('OPTIONAL_' if action=='optional' else '')+'LOCATION_'+color.upper()
+        output=folder/f'{source.stem}_{suffix}{source.suffix}'
+        save_env(env,output)  # Mandatory LZMA packing.
+        source.unlink(missing_ok=True)
+        session['filename']=output.name
+        session['selected_tool']=action
+        record('تم صنع كشف أماكن بنجاح')
+        flash(tr('success'),'success')
     except Exception:
-        flash('فشل الصنع، تأكد من رفع الملف الصحيح.','error')
+        flash(tr('failure'),'error')
     return redirect(url_for('dashboard'))
+
+@app.get('/language/<lang>')
+def set_language(lang):
+    if lang not in ('ar','en'): abort(404)
+    session['lang']=lang
+    return redirect(request.referrer or url_for('home'))
 
 @app.get('/download')
 @login_required
