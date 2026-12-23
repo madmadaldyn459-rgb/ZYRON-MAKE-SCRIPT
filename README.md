@@ -1,16 +1,11 @@
-# ZYRON — Private Script Studio
+# ZYRON
 
-موقع مستقل بواجهة عربية وثيم أحمر وأسود، مع تسجيل دخول بكلمة مرور.
+Independent Flask app for the ZYRON script-making tools.
 
-## النشر على Render
+## Render
 - Runtime: Python 3
 - Build: `pip install -r requirements.txt`
 - Start: `gunicorn app:app --workers 1 --threads 4 --timeout 180`
-- أضف متغيري البيئة `SITE_PASSWORD` و`SECRET_KEY`.
-- ارفع محتويات هذا المجلد إلى جذر مستودع GitHub مستقل، ثم اربطه بخدمة Render جديدة باسم ZYRON.
+- Environment: `SITE_PASSWORD`, `SECRET_KEY`
 
-## الأدوات
-- صنع اختراق جدران: منطق MeshCollider المنقول من مشروع المصدر.
-- صنع كشف أماكن: PathID الخاصة بـ Shader مع ستة ألوان من ملفات القوالب الموجودة في مستودع GitHub المصدر.
-
-الملفات المعدّلة تحفظ كنسخة جديدة في مساحة عمل الجلسة. اختبر دائماً على نسخة احتياطية من ملف Unity.
+The data-map wall penetration tool accepts a ZIP archive, selects its largest non-directory member, applies the same recursive `false` to `true` MeshCollider modification used by the original UABE tool, serializes the Unity file with mandatory LZMA packing, and returns a ZIP with the modified member in its original location.

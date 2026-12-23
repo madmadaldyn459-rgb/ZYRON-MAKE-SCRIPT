@@ -1,4 +1,4 @@
-import os, re, json, secrets, shutil, urllib.request
+import os, re, json, secrets, shutil, urllib.request, zipfile, tempfile
 from pathlib import Path
 from functools import wraps
 import ArisuFxPy
@@ -25,8 +25,8 @@ COLOR_FILES = {'red':'red.txt','yellow':'yellow.txt','blue':'blue.txt',
 TEMPLATE_BASE = 'https://raw.githubusercontent.com/madmadaldyn459-rgb/UABE/main/shader_colors/'
 
 TEXT = {
-'ar': {'logout':'خروج','tag':'ZYRON SCRIPT MAKER','title':'صنع كشف الأماكن','subtitle':'اختر نوع كشف الأماكن للبدء.','shader':'صنع كشف أماكن لـ SHADER','optional':'صنع كشف أماكن لـ OPTIONAL','shader_desc':'ارفع ملف Shader ثم اختر لون الكشف.','optional_desc':'ارفع ملف Optional ثم اختر لون الكشف.','upload_shader':'رفع ملف Shader','upload_optional':'رفع ملف Optional','choose_file':'اختيار الملف','no_file':'لم يتم اختيار ملف','color':'اختر لون الكشف','red':'أحمر','yellow':'أصفر','blue':'أزرق','coldblue':'أزرق بارد','green':'أخضر','purple':'بنفسجي','make':'ابدأ صنع كشف الأماكن','download':'تنزيل الملف المعدل','cancel':'إلغاء الملف','replace':'استبدال الملف','success':'تم صنع كشف أماكن بنجاح','failure':'فشل الصنع، تأكد من رفع الملف الصحيح.','file':'الملف الحالي','login_sub':'تسجيل الدخول إلى ZYRON','password':'كلمة المرور','password_hint':'أدخل كلمة المرور','enter':'دخول','wrong_password':'كلمة المرور غير صحيحة.','password_missing':'إعداد كلمة المرور غير مكتمل.','upload_error':'اختر الملف الصحيح أولاً.','replace_ok':'تم استبدال الملف بنجاح.','cancel_ok':'تم إلغاء الملف. يمكنك اختيار أداة جديدة.','upload_hint':'اختر ملفاً مناسباً للأداة المحددة.','back':'العودة لاختيار الأداة','language':'English'},
-'en': {'logout':'Log out','tag':'ZYRON SCRIPT MAKER','title':'Location ESP Maker','subtitle':'Choose the location tool to get started.','shader':'Make Location ESP for SHADER','optional':'Make Location ESP for OPTIONAL','shader_desc':'Upload a Shader file, then choose the ESP color.','optional_desc':'Upload an Optional file, then choose the ESP color.','upload_shader':'Upload Shader file','upload_optional':'Upload Optional file','choose_file':'Choose file','no_file':'No file selected','color':'Choose ESP color','red':'Red','yellow':'Yellow','blue':'Blue','coldblue':'Cold blue','green':'Green','purple':'Purple','make':'Create Location ESP','download':'Download modified file','cancel':'Cancel file','replace':'Replace file','success':'Location ESP created successfully','failure':'Creation failed. Make sure you uploaded the correct file.','file':'Current file','login_sub':'Sign in to ZYRON','password':'Password','password_hint':'Enter password','enter':'Sign in','wrong_password':'Incorrect password.','password_missing':'Password is not configured.','upload_error':'Choose the correct file first.','replace_ok':'File replaced successfully.','cancel_ok':'File cancelled. You can choose another tool.','upload_hint':'Choose a file for the selected tool.','back':'Back to tool selection','language':'العربية'}
+'ar': {'logout':'خروج','tag':'ZYRON SCRIPT MAKER','title':'صنع كشف الأماكن','subtitle':'اختر نوع كشف الأماكن للبدء.','shader':'صنع كشف أماكن لـ SHADER','optional':'صنع كشف أماكن لـ OPTIONAL','shader_desc':'ارفع ملف Shader ثم اختر لون الكشف.','optional_desc':'ارفع ملف Optional ثم اختر لون الكشف.','upload_shader':'رفع ملف Shader','upload_optional':'رفع ملف Optional','choose_file':'اختيار الملف','no_file':'لم يتم اختيار ملف','color':'اختر لون الكشف','red':'أحمر','yellow':'أصفر','blue':'أزرق','coldblue':'أزرق بارد','green':'أخضر','purple':'بنفسجي','make':'ابدأ صنع كشف الأماكن','download':'تنزيل الملف المعدل','cancel':'إلغاء الملف','replace':'استبدال الملف','success':'تم صنع كشف أماكن بنجاح','failure':'فشل الصنع، تأكد من رفع الملف الصحيح.','file':'الملف الحالي','login_sub':'تسجيل الدخول إلى ZYRON','password':'كلمة المرور','password_hint':'أدخل كلمة المرور','enter':'دخول','wrong_password':'كلمة المرور غير صحيحة.','password_missing':'إعداد كلمة المرور غير مكتمل.','upload_error':'اختر الملف الصحيح أولاً.','replace_ok':'تم استبدال الملف بنجاح.','cancel_ok':'تم إلغاء الملف. يمكنك اختيار أداة جديدة.','upload_hint':'اختر ملفاً مناسباً للأداة المحددة.','back':'العودة لاختيار الأداة','wallmap':'صنع اختراق جدران خرائط الداتا','wallmap_desc':'ارفع ملف الخريطة بصيغة ZIP. سيعدّل الموقع أكبر ملف بداخله تلقائياً.','wallmap_upload':'رفع ملف الخريطة ZIP','wallmap_make':'صنع اختراق الجدران','wallmap_success':'تم صنع اختراق الجدران بنجاح.','wallmap_fail':'فشل الصنع. تأكد من رفع ملف خريطة ZIP صحيح.','language':'English'},
+'en': {'logout':'Log out','tag':'ZYRON SCRIPT MAKER','title':'Location ESP Maker','subtitle':'Choose the location tool to get started.','shader':'Make Location ESP for SHADER','optional':'Make Location ESP for OPTIONAL','shader_desc':'Upload a Shader file, then choose the ESP color.','optional_desc':'Upload an Optional file, then choose the ESP color.','upload_shader':'Upload Shader file','upload_optional':'Upload Optional file','choose_file':'Choose file','no_file':'No file selected','color':'Choose ESP color','red':'Red','yellow':'Yellow','blue':'Blue','coldblue':'Cold blue','green':'Green','purple':'Purple','make':'Create Location ESP','download':'Download modified file','cancel':'Cancel file','replace':'Replace file','success':'Location ESP created successfully','failure':'Creation failed. Make sure you uploaded the correct file.','file':'Current file','login_sub':'Sign in to ZYRON','password':'Password','password_hint':'Enter password','enter':'Sign in','wrong_password':'Incorrect password.','password_missing':'Password is not configured.','upload_error':'Choose the correct file first.','replace_ok':'File replaced successfully.','cancel_ok':'File cancelled. You can choose another tool.','upload_hint':'Choose a file for the selected tool.','back':'Back to tool selection','wallmap':'Make Data Map Wallhack','wallmap_desc':'Upload the map as a ZIP file. The site will automatically modify the largest file inside.','wallmap_upload':'Upload map ZIP file','wallmap_make':'Create wall penetration','wallmap_success':'Wall penetration created successfully.','wallmap_fail':'Creation failed. Make sure you uploaded a valid map ZIP file.','language':'العربية'}
 }
 
 
@@ -237,6 +237,78 @@ def special_tool():
         flash(tr('success'),'success')
     except Exception:
         flash(tr('failure'),'error')
+    return redirect(url_for('dashboard'))
+
+@app.post('/wallhack-map')
+@login_required
+def wallhack_map():
+    require_csrf()
+    folder=workspace()
+    uploaded=request.files.get('map_zip')
+    temp_asset=None
+    packed_asset=None
+    try:
+        if not folder or not uploaded or not uploaded.filename:
+            raise ValueError('missing upload')
+        safe_name=secure_filename(uploaded.filename)
+        if not safe_name or not safe_name.lower().endswith('.zip'):
+            raise ValueError('zip required')
+        input_zip=folder/'incoming_map.zip'
+        uploaded.save(input_zip)
+        with zipfile.ZipFile(input_zip,'r') as zin:
+            infos=[i for i in zin.infolist() if not i.is_dir()]
+            if not infos or len(infos)>4096:
+                raise ValueError('invalid archive entries')
+            if sum(i.file_size for i in infos)>1024*1024*1024:
+                raise ValueError('archive too large')
+            bad=zin.testzip()
+            if bad:
+                raise ValueError('corrupt archive')
+            largest=max(infos,key=lambda i:i.file_size)
+            if largest.file_size<=0:
+                raise ValueError('empty largest member')
+            raw=zin.read(largest)
+        temp_asset=folder/'map_largest_input.bin'
+        temp_asset.write_bytes(raw)
+        env=ArisuFxPy.load(str(temp_asset))
+        matched=changed=values=0
+        for obj in env.objects:
+            if type_name(obj).casefold()!='meshcollider':
+                continue
+            matched+=1
+            data=obj.parse_as_dict()
+            if not isinstance(data,dict):
+                continue
+            count=false_to_true(data)
+            if count:
+                obj.patch(data)
+                changed+=1
+                values+=count
+        if not changed:
+            raise ValueError('no collider changes')
+        packed_asset=folder/'map_largest_modified.bin'
+        save_env(env,packed_asset)  # Unity asset is always serialized with LZMA.
+        output=folder/(Path(safe_name).stem+'_WALLHACK.zip')
+        with zipfile.ZipFile(input_zip,'r') as zin, zipfile.ZipFile(output,'w') as zout:
+            for info in zin.infolist():
+                if info.filename==largest.filename:
+                    data=packed_asset.read_bytes()
+                else:
+                    data=zin.read(info) if not info.is_dir() else b''
+                zout.writestr(info,data)
+        with zipfile.ZipFile(output,'r') as check:
+            if check.testzip():
+                raise ValueError('output archive verification failed')
+        input_zip.unlink(missing_ok=True)
+        temp_asset.unlink(missing_ok=True)
+        packed_asset.unlink(missing_ok=True)
+        session['filename']=output.name
+        record(tr('wallmap_success'))
+        flash(tr('wallmap_success'),'success')
+    except Exception:
+        for item in (temp_asset,packed_asset):
+            if item: item.unlink(missing_ok=True)
+        flash(tr('wallmap_fail'),'error')
     return redirect(url_for('dashboard'))
 
 @app.get('/language/<lang>')
