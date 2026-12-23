@@ -3,3 +3,5 @@
 @keyframes pageIn{from{opacity:0}to{opacity:1}}@keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}@keyframes markPulse{0%,100%{box-shadow:0 0 18px #ed202814}50%{box-shadow:0 0 30px #ed202844}}@keyframes drawerGlow{from{border-color:#512126}to{border-color:#a52b35}}
 @media(max-width:620px){.tool-grid{grid-template-columns:minmax(0,1fr)}.file-panel{align-items:stretch;flex-direction:column}.file-actions{min-width:0}.hero{padding-top:32px}.login{padding:27px}.choose-card{padding:20px}.head-actions{gap:6px}.head-actions .btn{padding:10px 12px;font-size:11px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
+
+.wall-card{grid-column:1/-1;border-color:#542126;background:linear-gradient(115deg,#201113,#111)}.wall-card .tool-icon{background:#351216}
