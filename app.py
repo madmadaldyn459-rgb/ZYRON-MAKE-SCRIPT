@@ -342,14 +342,14 @@ def _delete_unity_object(obj):
 
 def _process_ice_unity(source, output, png_bytes=None):
     source=Path(source); output=Path(output)
-    app.logger.info('[ICE] بدء معالجة Unity: %s | الحجم=%s bytes | PNG=%s', source.name, source.stat().st_size if source.exists() else -1, bool(png_bytes))
+    app.logger.warning('[ICE] بدء معالجة Unity: %s | الحجم=%s bytes | PNG=%s', source.name, source.stat().st_size if source.exists() else -1, bool(png_bytes))
     stage='تحميل ملف Unity'
     replacement=None
     try:
         env=ArisuFxPy.load(str(source))
         stage='قراءة قائمة عناصر Unity'
         objects=list(env.objects)
-        app.logger.info('[ICE] تم تحميل الملف. عدد العناصر=%d', len(objects))
+        app.logger.warning('[ICE] تم تحميل الملف. عدد العناصر=%d', len(objects))
         box_count=0; changed_boxes=0; deleted=0; textures=0
         if png_bytes:
             stage='فتح صورة PNG'
@@ -358,7 +358,7 @@ def _process_ice_unity(source, output, png_bytes=None):
                 opened.verify()
             with Image.open(io.BytesIO(png_bytes)) as opened:
                 replacement=opened.convert('RGBA')
-            app.logger.info('[ICE] PNG جاهزة: %dx%d | bytes=%d', replacement.width, replacement.height, len(png_bytes))
+            app.logger.warning('[ICE] PNG جاهزة: %dx%d | bytes=%d', replacement.width, replacement.height, len(png_bytes))
 
         # First update colliders and textures, then delete exact-name IceWall objects.
         for index, obj in enumerate(objects, 1):
@@ -379,13 +379,13 @@ def _process_ice_unity(source, output, png_bytes=None):
                     try: name=obj.peek_name() or ''
                     except Exception: name=''
                     stage=f'قراءة الصورة Texture2D رقم {textures} ({name or "بدون اسم"})'
-                    app.logger.info('[ICE] %s', stage)
+                    app.logger.warning('[ICE] %s', stage)
                     data=obj.parse_as_object()
                     stage=f'استبدال الصورة Texture2D رقم {textures} ({name or "بدون اسم"})'
                     data.image=replacement.copy()
                     stage=f'حفظ الصورة Texture2D رقم {textures} ({name or "بدون اسم"})'
                     data.save()
-                    app.logger.info('[ICE] اكتمل حفظ Texture2D رقم %d', textures)
+                    app.logger.warning('[ICE] اكتمل حفظ Texture2D رقم %d', textures)
                 except Exception as exc:
                     app.logger.exception('[ICE] فشل عند %s', stage)
                     raise RuntimeError(f'توقفت العملية عند {stage}: {str(exc)[:150]}') from exc
@@ -394,13 +394,13 @@ def _process_ice_unity(source, output, png_bytes=None):
         for obj in objects:
             if _object_name(obj)=='IceWall':
                 _delete_unity_object(obj); deleted+=1
-        app.logger.info('[ICE] إحصائيات: BoxCollider=%d, changed=%d, IceWall deleted=%d, textures=%d', box_count, changed_boxes, deleted, textures)
+        app.logger.warning('[ICE] إحصائيات: BoxCollider=%d, changed=%d, IceWall deleted=%d, textures=%d', box_count, changed_boxes, deleted, textures)
         if box_count==0 and deleted==0 and textures==0:
             raise ValueError('لم يتم العثور على BoxCollider أو IceWall أو Texture2D قابلة للتعديل.')
         stage='حفظ ملف Unity النهائي بضغط LZMA'
-        app.logger.info('[ICE] بدء الحفظ النهائي بضغط LZMA: %s', output.name)
+        app.logger.warning('[ICE] بدء الحفظ النهائي بضغط LZMA: %s', output.name)
         save_env(env,output)
-        app.logger.info('[ICE] اكتمل الحفظ النهائي: %s | الحجم=%s bytes', output.name, output.stat().st_size if output.exists() else -1)
+        app.logger.warning('[ICE] اكتمل الحفظ النهائي: %s | الحجم=%s bytes', output.name, output.stat().st_size if output.exists() else -1)
         return {'box':box_count,'changed':changed_boxes,'deleted':deleted,'textures':textures}
     except Exception as exc:
         app.logger.exception('[ICE] فشل في المرحلة: %s', stage)
@@ -415,6 +415,7 @@ def _process_ice_unity(source, output, png_bytes=None):
 @app.post('/ice-data')
 @login_required
 def ice_data():
+    app.logger.warning('[ICE] وصل طلب /ice-data | content_length=%s | content_type=%s | file_fields=%s', request.content_length, request.content_type, list(request.files.keys()))
     folder=workspace()
     upload=request.files.get('ice_file'); png=request.files.get('ice_png')
     temp_png=None
@@ -425,10 +426,12 @@ def ice_data():
         safe=secure_filename(upload.filename)
         if not safe: raise ValueError('bad filename')
         input_path=folder/('ice_input_'+safe); upload.save(input_path)
+        app.logger.warning('[ICE] تم استلام ملف Unity: %s | الحجم=%s bytes', safe, input_path.stat().st_size)
         png_bytes=None
         if png and png.filename:
             if not png.filename.lower().endswith('.png'): raise ValueError('PNG required')
             png_bytes=png.read(20*1024*1024+1)
+            app.logger.warning('[ICE] تم استلام PNG: %s | الحجم=%s bytes', secure_filename(png.filename), len(png_bytes))
             if len(png_bytes)>20*1024*1024: raise ValueError('PNG too large')
             from PIL import Image
             Image.open(io.BytesIO(png_bytes)).verify()
