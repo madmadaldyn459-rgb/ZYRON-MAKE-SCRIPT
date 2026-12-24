@@ -7,3 +7,10 @@
 .wall-card{grid-column:1/-1;border-color:#542126;background:linear-gradient(115deg,#201113,#111)}.wall-card .tool-icon{background:#351216}
 
 .ice-card{grid-column:1/-1;border-color:#315c76;background:linear-gradient(115deg,#102331,#111923)}.ice-card .tool-icon{background:#18384a}
+
+.ice-status{margin-top:18px;padding:15px 17px;border-radius:14px;font-weight:700;text-align:center}
+.ice-status.running{background:#172a35;border:1px solid #39718b;color:#b9eaff}
+.ice-status.failed{background:#321619;border:1px solid #9b343d;color:#ffb9be}
+.ice-complete{margin-top:18px;padding:18px;border:1px solid #286c49;background:linear-gradient(135deg,#10281e,#111b18);border-radius:16px;text-align:center}
+.ice-complete p{color:#b8f1cd;font-weight:800;line-height:1.8;margin:0 0 14px}
+.ice-complete .btn{display:flex;justify-content:center;width:100%}
