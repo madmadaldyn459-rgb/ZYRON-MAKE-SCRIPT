@@ -5,3 +5,5 @@
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
 
 .wall-card{grid-column:1/-1;border-color:#542126;background:linear-gradient(115deg,#201113,#111)}.wall-card .tool-icon{background:#351216}
+
+.ice-card{grid-column:1/-1;border-color:#315c76;background:linear-gradient(115deg,#102331,#111923)}.ice-card .tool-icon{background:#18384a}
