@@ -1,4 +1,4 @@
-import os, re, json, secrets, shutil, urllib.request, zipfile, tempfile
+import os, re, json, secrets, shutil, urllib.request, zipfile, tempfile, io, copy
 from pathlib import Path
 from functools import wraps
 import ArisuFxPy
@@ -25,8 +25,8 @@ COLOR_FILES = {'red':'red.txt','yellow':'yellow.txt','blue':'blue.txt',
 TEMPLATE_BASE = 'https://raw.githubusercontent.com/madmadaldyn459-rgb/UABE/main/shader_colors/'
 
 TEXT = {
-'ar': {'logout':'خروج','tag':'ZYRON SCRIPT MAKER','title':'صنع كشف الأماكن','subtitle':'اختر نوع كشف الأماكن للبدء.','shader':'صنع كشف أماكن لـ SHADER','optional':'صنع كشف أماكن لـ OPTIONAL','shader_desc':'ارفع ملف Shader ثم اختر لون الكشف.','optional_desc':'ارفع ملف Optional ثم اختر لون الكشف.','upload_shader':'رفع ملف Shader','upload_optional':'رفع ملف Optional','choose_file':'اختيار الملف','no_file':'لم يتم اختيار ملف','color':'اختر لون الكشف','red':'أحمر','yellow':'أصفر','blue':'أزرق','coldblue':'أزرق بارد','green':'أخضر','purple':'بنفسجي','make':'ابدأ صنع كشف الأماكن','download':'تنزيل الملف المعدل','cancel':'إلغاء الملف','replace':'استبدال الملف','success':'تم صنع كشف أماكن بنجاح','failure':'فشل الصنع، تأكد من رفع الملف الصحيح.','file':'الملف الحالي','login_sub':'تسجيل الدخول إلى ZYRON','password':'كلمة المرور','password_hint':'أدخل كلمة المرور','enter':'دخول','wrong_password':'كلمة المرور غير صحيحة.','password_missing':'إعداد كلمة المرور غير مكتمل.','upload_error':'اختر الملف الصحيح أولاً.','replace_ok':'تم استبدال الملف بنجاح.','cancel_ok':'تم إلغاء الملف. يمكنك اختيار أداة جديدة.','upload_hint':'اختر ملفاً مناسباً للأداة المحددة.','back':'العودة لاختيار الأداة','wallmap':'صنع اختراق جدران خرائط الداتا','wallmap_desc':'ارفع ملف الخريطة بصيغة ZIP. سيعدّل الموقع أكبر ملف بداخله تلقائياً.','wallmap_upload':'رفع ملف الخريطة ZIP','wallmap_make':'صنع اختراق الجدران','wallmap_success':'تم صنع اختراق الجدران بنجاح.','wallmap_fail':'فشل الصنع. تأكد من رفع ملف خريطة ZIP صحيح.','language':'English'},
-'en': {'logout':'Log out','tag':'ZYRON SCRIPT MAKER','title':'Location ESP Maker','subtitle':'Choose the location tool to get started.','shader':'Make Location ESP for SHADER','optional':'Make Location ESP for OPTIONAL','shader_desc':'Upload a Shader file, then choose the ESP color.','optional_desc':'Upload an Optional file, then choose the ESP color.','upload_shader':'Upload Shader file','upload_optional':'Upload Optional file','choose_file':'Choose file','no_file':'No file selected','color':'Choose ESP color','red':'Red','yellow':'Yellow','blue':'Blue','coldblue':'Cold blue','green':'Green','purple':'Purple','make':'Create Location ESP','download':'Download modified file','cancel':'Cancel file','replace':'Replace file','success':'Location ESP created successfully','failure':'Creation failed. Make sure you uploaded the correct file.','file':'Current file','login_sub':'Sign in to ZYRON','password':'Password','password_hint':'Enter password','enter':'Sign in','wrong_password':'Incorrect password.','password_missing':'Password is not configured.','upload_error':'Choose the correct file first.','replace_ok':'File replaced successfully.','cancel_ok':'File cancelled. You can choose another tool.','upload_hint':'Choose a file for the selected tool.','back':'Back to tool selection','wallmap':'Make Data Map Wallhack','wallmap_desc':'Upload the map as a ZIP file. The site will automatically modify the largest file inside.','wallmap_upload':'Upload map ZIP file','wallmap_make':'Create wall penetration','wallmap_success':'Wall penetration created successfully.','wallmap_fail':'Creation failed. Make sure you uploaded a valid map ZIP file.','language':'العربية'}
+'ar': {'logout':'خروج','tag':'ZYRON SCRIPT MAKER','title':'صنع كشف الأماكن','subtitle':'اختر نوع كشف الأماكن للبدء.','shader':'صنع كشف أماكن لـ SHADER','optional':'صنع كشف أماكن لـ OPTIONAL','shader_desc':'ارفع ملف Shader ثم اختر لون الكشف.','optional_desc':'ارفع ملف Optional ثم اختر لون الكشف.','upload_shader':'رفع ملف Shader','upload_optional':'رفع ملف Optional','choose_file':'اختيار الملف','no_file':'لم يتم اختيار ملف','color':'اختر لون الكشف','red':'أحمر','yellow':'أصفر','blue':'أزرق','coldblue':'أزرق بارد','green':'أخضر','purple':'بنفسجي','make':'ابدأ صنع كشف الأماكن','download':'تنزيل الملف المعدل','cancel':'إلغاء الملف','replace':'استبدال الملف','success':'تم صنع كشف أماكن بنجاح','failure':'فشل الصنع، تأكد من رفع الملف الصحيح.','file':'الملف الحالي','login_sub':'تسجيل الدخول إلى ZYRON','password':'كلمة المرور','password_hint':'أدخل كلمة المرور','enter':'دخول','wrong_password':'كلمة المرور غير صحيحة.','password_missing':'إعداد كلمة المرور غير مكتمل.','upload_error':'اختر الملف الصحيح أولاً.','replace_ok':'تم استبدال الملف بنجاح.','cancel_ok':'تم إلغاء الملف. يمكنك اختيار أداة جديدة.','upload_hint':'اختر ملفاً مناسباً للأداة المحددة.','back':'العودة لاختيار الأداة','wallmap':'صنع اختراق جدران خرائط الداتا','wallmap_desc':'ارفع ملف الخريطة بصيغة ZIP. سيعدّل الموقع أكبر ملف بداخله تلقائياً.','wallmap_upload':'رفع ملف الخريطة ZIP','wallmap_make':'صنع اختراق الجدران','wallmap_success':'تم صنع اختراق الجدران بنجاح.','wallmap_fail':'فشل الصنع. تأكد من رفع ملف خريطة ZIP صحيح.','ice':'صنع اختراق الثلج DATA','ice_desc':'ارفع ملف Unity واحد أو ZIP يحتوي عدة ملفات. سيتم تفعيل BoxCollider وحذف IceWall بالكامل، ويمكنك اختيار PNG لتغيير جميع الصور.','ice_upload':'رفع ملف Unity أو ZIP','ice_png':'صورة الثلجة PNG (اختياري)','ice_run':'ابدأ صنع اختراق الثلج','ice_success':'اكتملت معالجة اختراق الثلج.','ice_fail':'فشلت العملية. تأكد من صحة ملفات Unity.','ice_download':'تنزيل الملف المعدل','language':'English'},
+'en': {'logout':'Log out','tag':'ZYRON SCRIPT MAKER','title':'Location ESP Maker','subtitle':'Choose the location tool to get started.','shader':'Make Location ESP for SHADER','optional':'Make Location ESP for OPTIONAL','shader_desc':'Upload a Shader file, then choose the ESP color.','optional_desc':'Upload an Optional file, then choose the ESP color.','upload_shader':'Upload Shader file','upload_optional':'Upload Optional file','choose_file':'Choose file','no_file':'No file selected','color':'Choose ESP color','red':'Red','yellow':'Yellow','blue':'Blue','coldblue':'Cold blue','green':'Green','purple':'Purple','make':'Create Location ESP','download':'Download modified file','cancel':'Cancel file','replace':'Replace file','success':'Location ESP created successfully','failure':'Creation failed. Make sure you uploaded the correct file.','file':'Current file','login_sub':'Sign in to ZYRON','password':'Password','password_hint':'Enter password','enter':'Sign in','wrong_password':'Incorrect password.','password_missing':'Password is not configured.','upload_error':'Choose the correct file first.','replace_ok':'File replaced successfully.','cancel_ok':'File cancelled. You can choose another tool.','upload_hint':'Choose a file for the selected tool.','back':'Back to tool selection','wallmap':'Make Data Map Wallhack','wallmap_desc':'Upload the map as a ZIP file. The site will automatically modify the largest file inside.','wallmap_upload':'Upload map ZIP file','wallmap_make':'Create wall penetration','wallmap_success':'Wall penetration created successfully.','wallmap_fail':'Creation failed. Make sure you uploaded a valid map ZIP file.','ice':'Create DATA Ice Wallhack','ice_desc':'Upload one Unity file or a ZIP containing multiple files. BoxCollider values will be enabled and exact IceWall objects deleted. Optionally upload a PNG to replace all textures.','ice_upload':'Upload Unity file or ZIP','ice_png':'New Ice PNG (optional)','ice_run':'Create DATA Ice Wallhack','ice_success':'DATA Ice Wallhack completed.','ice_fail':'Operation failed. Check your Unity files.','ice_download':'Download modified file','language':'العربية'}
 }
 
 
@@ -309,6 +309,117 @@ def wallhack_map():
         for item in (temp_asset,packed_asset):
             if item: item.unlink(missing_ok=True)
         flash(tr('wallmap_fail'),'error')
+    return redirect(url_for('dashboard'))
+
+
+def _object_name(obj):
+    try:
+        name=obj.peek_name()
+        if isinstance(name,str): return name
+    except Exception: pass
+    try:
+        data=obj.parse_as_dict()
+        if isinstance(data,dict): return data.get('m_Name','')
+    except Exception: pass
+    return ''
+
+def _delete_unity_object(obj):
+    """Remove the complete object from its owning SerializedFile object table."""
+    path_id=int(obj.path_id)
+    owner=getattr(obj,'assets_file',None)
+    if owner is None: owner=getattr(obj,'assetsfile',None)
+    table=getattr(owner,'objects',None) if owner is not None else None
+    if isinstance(table,dict) and path_id in table:
+        table.pop(path_id)
+        return True
+    raise RuntimeError('تعذر حذف عنصر Unity من جدول العناصر بأمان.')
+
+def _process_ice_unity(source, output, png_bytes=None):
+    env=ArisuFxPy.load(str(source))
+    objects=list(env.objects)
+    box_count=0; changed_boxes=0; deleted=0; textures=0
+    replacement=None
+    if png_bytes:
+        from PIL import Image
+        replacement=Image.open(io.BytesIO(png_bytes)).convert('RGBA')
+    # First update colliders and textures, then delete exact-name IceWall objects.
+    for obj in objects:
+        typ=type_name(obj).casefold()
+        if typ=='boxcollider':
+            box_count+=1
+            tree=obj.parse_as_dict()
+            if isinstance(tree,dict):
+                count=false_to_true(tree)
+                if count:
+                    obj.patch(tree); changed_boxes+=count
+        elif typ=='texture2d' and replacement is not None:
+            data=obj.parse_as_object()
+            data.image=replacement.copy()
+            data.save()
+            textures+=1
+    for obj in objects:
+        if _object_name(obj)=='IceWall':
+            _delete_unity_object(obj); deleted+=1
+    if replacement is not None: replacement.close()
+    if box_count==0 and deleted==0 and textures==0:
+        raise ValueError('لم يتم العثور على BoxCollider أو IceWall أو Texture2D قابلة للتعديل.')
+    save_env(env,output)
+    return {'box':box_count,'changed':changed_boxes,'deleted':deleted,'textures':textures}
+
+@app.post('/ice-data')
+@login_required
+def ice_data():
+    require_csrf(); folder=workspace()
+    upload=request.files.get('ice_file'); png=request.files.get('ice_png')
+    temp_png=None
+    try:
+        if not folder or not upload or not upload.filename: raise ValueError('missing Unity file')
+        safe=secure_filename(upload.filename)
+        if not safe: raise ValueError('bad filename')
+        input_path=folder/('ice_input_'+safe); upload.save(input_path)
+        png_bytes=None
+        if png and png.filename:
+            if not png.filename.lower().endswith('.png'): raise ValueError('PNG required')
+            png_bytes=png.read(20*1024*1024+1)
+            if len(png_bytes)>20*1024*1024: raise ValueError('PNG too large')
+            from PIL import Image
+            Image.open(io.BytesIO(png_bytes)).verify()
+        summary=[]
+        if safe.lower().endswith('.zip'):
+            output=folder/(Path(safe).stem+'_ICE_DATA.zip')
+            with zipfile.ZipFile(input_path,'r') as zin:
+                infos=zin.infolist()
+                files=[i for i in infos if not i.is_dir()]
+                if not files or len(files)>4096 or sum(i.file_size for i in files)>1024*1024*1024: raise ValueError('invalid zip')
+                if zin.testzip(): raise ValueError('corrupt zip')
+                with zipfile.ZipFile(output,'w',zipfile.ZIP_DEFLATED) as zout:
+                    for info in infos:
+                        raw=zin.read(info) if not info.is_dir() else b''
+                        if info.is_dir(): zout.writestr(info,b''); continue
+                        ext=Path(info.filename).suffix.lower()
+                        if ext in ('.assets','.bundle','.unity3d','.assetbundle',''):
+                            src=folder/'ice_member_input.bin'; dst=folder/'ice_member_output.bin'
+                            src.write_bytes(raw)
+                            try:
+                                stats=_process_ice_unity(src,dst,png_bytes)
+                                raw=dst.read_bytes(); summary.append((info.filename,stats))
+                            except Exception:
+                                # Keep unrelated/non-Unity ZIP entries unchanged; fail only if none were processable.
+                                pass
+                            finally:
+                                src.unlink(missing_ok=True); dst.unlink(missing_ok=True)
+                        zout.writestr(info,raw)
+            if not summary: raise ValueError('لم يتم العثور على ملفات Unity قابلة للمعالجة داخل ZIP.')
+        else:
+            output=folder/(Path(safe).stem+'_ICE_DATA'+Path(safe).suffix)
+            stats=_process_ice_unity(input_path,output,png_bytes); summary.append((safe,stats))
+        input_path.unlink(missing_ok=True)
+        session['filename']=output.name
+        total_box=sum(x[1]['box'] for x in summary); total_deleted=sum(x[1]['deleted'] for x in summary); total_tex=sum(x[1]['textures'] for x in summary)
+        message=f"{tr('ice_success')} BoxCollider: {total_box} | IceWall محذوفة: {total_deleted} | الصور المستبدلة: {total_tex}"
+        record(message); flash(message,'success')
+    except Exception as exc:
+        flash(f"{tr('ice_fail')} {str(exc)[:220]}",'error')
     return redirect(url_for('dashboard'))
 
 @app.get('/language/<lang>')
