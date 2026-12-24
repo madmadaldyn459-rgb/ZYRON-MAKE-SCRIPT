@@ -2,7 +2,7 @@ import os, re, json, secrets, shutil, urllib.request, zipfile, tempfile, io, cop
 from pathlib import Path
 from functools import wraps
 import ArisuFxPy
-from flask import Flask, request, redirect, url_for, session, flash, render_template, send_file, abort
+from flask import Flask, request, redirect, url_for, session, flash, render_template, send_file, abort, jsonify
 from werkzeug.utils import secure_filename
 
 app = Flask(__name__)
@@ -46,7 +46,10 @@ def require_csrf():
 def login_required(fn):
     @wraps(fn)
     def wrapped(*args, **kwargs):
-        if not session.get('authenticated'): return redirect(url_for('login'))
+        if not session.get('authenticated'):
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return jsonify({'ok': False, 'message': 'انتهت الجلسة. حدّث الصفحة وسجّل الدخول مجدداً.'}), 401
+            return redirect(url_for('login'))
         return fn(*args, **kwargs)
     return wrapped
 
@@ -114,7 +117,10 @@ def security_headers(response):
 
 @app.get('/')
 def home():
-    if not session.get('authenticated'): return redirect(url_for('login'))
+    if not session.get('authenticated'):
+            if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+                return jsonify({'ok': False, 'message': 'انتهت الجلسة. حدّث الصفحة وسجّل الدخول مجدداً.'}), 401
+            return redirect(url_for('login'))
     return redirect(url_for('dashboard'))
 
 @app.route('/login',methods=['GET','POST'])
@@ -369,10 +375,12 @@ def _process_ice_unity(source, output, png_bytes=None):
 @app.post('/ice-data')
 @login_required
 def ice_data():
-    require_csrf(); folder=workspace()
+    folder=workspace()
     upload=request.files.get('ice_file'); png=request.files.get('ice_png')
     temp_png=None
     try:
+        if not csrf_ok():
+            return jsonify({'ok': False, 'message': 'انتهت صلاحية الطلب. حدّث الصفحة وحاول مجدداً.'}), 400
         if not folder or not upload or not upload.filename: raise ValueError('missing Unity file')
         safe=secure_filename(upload.filename)
         if not safe: raise ValueError('bad filename')
@@ -435,7 +443,30 @@ def download():
     if not p: abort(404)
     return send_file(p,as_attachment=True,download_name=p.name)
 
+@app.errorhandler(400)
+def bad_request(error):
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        return jsonify({'ok': False, 'message': str(getattr(error, 'description', '') or 'الطلب غير صالح.')}), 400
+    return getattr(error, 'description', 'الطلب غير صالح.'), 400
+
+@app.errorhandler(401)
+def unauthorized(_error):
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        return jsonify({'ok': False, 'message': 'انتهت الجلسة. حدّث الصفحة وسجّل الدخول مجدداً.'}), 401
+    return redirect(url_for('login'))
+
 @app.errorhandler(413)
-def too_large(_): return 'حجم الملف يتجاوز الحد المسموح (100 MB).',413
+def too_large(_error):
+    message='حجم الملف يتجاوز الحد المسموح (100 MB).'
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        return jsonify({'ok': False, 'message': message}), 413
+    return message, 413
+
+@app.errorhandler(500)
+def server_error(_error):
+    app.logger.exception('Unhandled server error')
+    if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
+        return jsonify({'ok': False, 'message': 'حدث خطأ داخل الخادم أثناء المعالجة. راجع سجل Render لمعرفة التفاصيل.'}), 500
+    return 'حدث خطأ داخل الخادم. حاول مجدداً.', 500
 
 if __name__=='__main__': app.run(host='0.0.0.0',port=int(os.environ.get('PORT','5000')))
