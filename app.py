@@ -341,36 +341,76 @@ def _delete_unity_object(obj):
     raise RuntimeError('تعذر حذف عنصر Unity من جدول العناصر بأمان.')
 
 def _process_ice_unity(source, output, png_bytes=None):
-    env=ArisuFxPy.load(str(source))
-    objects=list(env.objects)
-    box_count=0; changed_boxes=0; deleted=0; textures=0
+    source=Path(source); output=Path(output)
+    app.logger.info('[ICE] بدء معالجة Unity: %s | الحجم=%s bytes | PNG=%s', source.name, source.stat().st_size if source.exists() else -1, bool(png_bytes))
+    stage='تحميل ملف Unity'
     replacement=None
-    if png_bytes:
-        from PIL import Image
-        replacement=Image.open(io.BytesIO(png_bytes)).convert('RGBA')
-    # First update colliders and textures, then delete exact-name IceWall objects.
-    for obj in objects:
-        typ=type_name(obj).casefold()
-        if typ=='boxcollider':
-            box_count+=1
-            tree=obj.parse_as_dict()
-            if isinstance(tree,dict):
-                count=false_to_true(tree)
-                if count:
-                    obj.patch(tree); changed_boxes+=count
-        elif typ=='texture2d' and replacement is not None:
-            data=obj.parse_as_object()
-            data.image=replacement.copy()
-            data.save()
-            textures+=1
-    for obj in objects:
-        if _object_name(obj)=='IceWall':
-            _delete_unity_object(obj); deleted+=1
-    if replacement is not None: replacement.close()
-    if box_count==0 and deleted==0 and textures==0:
-        raise ValueError('لم يتم العثور على BoxCollider أو IceWall أو Texture2D قابلة للتعديل.')
-    save_env(env,output)
-    return {'box':box_count,'changed':changed_boxes,'deleted':deleted,'textures':textures}
+    try:
+        env=ArisuFxPy.load(str(source))
+        stage='قراءة قائمة عناصر Unity'
+        objects=list(env.objects)
+        app.logger.info('[ICE] تم تحميل الملف. عدد العناصر=%d', len(objects))
+        box_count=0; changed_boxes=0; deleted=0; textures=0
+        if png_bytes:
+            stage='فتح صورة PNG'
+            from PIL import Image
+            with Image.open(io.BytesIO(png_bytes)) as opened:
+                opened.verify()
+            with Image.open(io.BytesIO(png_bytes)) as opened:
+                replacement=opened.convert('RGBA')
+            app.logger.info('[ICE] PNG جاهزة: %dx%d | bytes=%d', replacement.width, replacement.height, len(png_bytes))
+
+        # First update colliders and textures, then delete exact-name IceWall objects.
+        for index, obj in enumerate(objects, 1):
+            typ=type_name(obj).casefold()
+            if typ=='boxcollider':
+                box_count+=1
+                stage=f'قراءة BoxCollider رقم {box_count}'
+                tree=obj.parse_as_dict()
+                if isinstance(tree,dict):
+                    count=false_to_true(tree)
+                    if count:
+                        stage=f'حفظ BoxCollider رقم {box_count}'
+                        obj.patch(tree); changed_boxes+=count
+            elif typ=='texture2d' and replacement is not None:
+                textures+=1
+                try:
+                    name=''
+                    try: name=obj.peek_name() or ''
+                    except Exception: name=''
+                    stage=f'قراءة الصورة Texture2D رقم {textures} ({name or "بدون اسم"})'
+                    app.logger.info('[ICE] %s', stage)
+                    data=obj.parse_as_object()
+                    stage=f'استبدال الصورة Texture2D رقم {textures} ({name or "بدون اسم"})'
+                    data.image=replacement.copy()
+                    stage=f'حفظ الصورة Texture2D رقم {textures} ({name or "بدون اسم"})'
+                    data.save()
+                    app.logger.info('[ICE] اكتمل حفظ Texture2D رقم %d', textures)
+                except Exception as exc:
+                    app.logger.exception('[ICE] فشل عند %s', stage)
+                    raise RuntimeError(f'توقفت العملية عند {stage}: {str(exc)[:150]}') from exc
+
+        stage='حذف عناصر IceWall المطابقة'
+        for obj in objects:
+            if _object_name(obj)=='IceWall':
+                _delete_unity_object(obj); deleted+=1
+        app.logger.info('[ICE] إحصائيات: BoxCollider=%d, changed=%d, IceWall deleted=%d, textures=%d', box_count, changed_boxes, deleted, textures)
+        if box_count==0 and deleted==0 and textures==0:
+            raise ValueError('لم يتم العثور على BoxCollider أو IceWall أو Texture2D قابلة للتعديل.')
+        stage='حفظ ملف Unity النهائي بضغط LZMA'
+        app.logger.info('[ICE] بدء الحفظ النهائي بضغط LZMA: %s', output.name)
+        save_env(env,output)
+        app.logger.info('[ICE] اكتمل الحفظ النهائي: %s | الحجم=%s bytes', output.name, output.stat().st_size if output.exists() else -1)
+        return {'box':box_count,'changed':changed_boxes,'deleted':deleted,'textures':textures}
+    except Exception as exc:
+        app.logger.exception('[ICE] فشل في المرحلة: %s', stage)
+        if isinstance(exc, (ValueError, RuntimeError)):
+            raise
+        raise RuntimeError(f'فشل أثناء {stage}: {str(exc)[:180]}') from exc
+    finally:
+        if replacement is not None:
+            try: replacement.close()
+            except Exception: pass
 
 @app.post('/ice-data')
 @login_required
