@@ -373,19 +373,25 @@ def _process_ice_unity(source, output, png_bytes=None):
                         stage=f'حفظ BoxCollider رقم {box_count}'
                         obj.patch(tree); changed_boxes+=count
             elif typ=='texture2d' and replacement is not None:
+                # Only replace textures whose Unity object name begins with the exact prefix IceWall.
+                # All other Texture2D objects are left untouched and are never fully parsed or saved.
+                name=''
+                try:
+                    name=obj.peek_name() or ''
+                except Exception:
+                    name=''
+                if not isinstance(name, str) or not name.startswith('IceWall'):
+                    continue
                 textures+=1
                 try:
-                    name=''
-                    try: name=obj.peek_name() or ''
-                    except Exception: name=''
-                    stage=f'قراءة الصورة Texture2D رقم {textures} ({name or "بدون اسم"})'
+                    stage=f'قراءة صورة الثلج IceWall رقم {textures} ({name})'
                     app.logger.warning('[ICE] %s', stage)
                     data=obj.parse_as_object()
-                    stage=f'استبدال الصورة Texture2D رقم {textures} ({name or "بدون اسم"})'
+                    stage=f'استبدال صورة الثلج IceWall رقم {textures} ({name})'
                     data.image=replacement.copy()
-                    stage=f'حفظ الصورة Texture2D رقم {textures} ({name or "بدون اسم"})'
+                    stage=f'حفظ صورة الثلج IceWall رقم {textures} ({name})'
                     data.save()
-                    app.logger.warning('[ICE] اكتمل حفظ Texture2D رقم %d', textures)
+                    app.logger.warning('[ICE] اكتمل حفظ صورة IceWall رقم %d: %s', textures, name)
                 except Exception as exc:
                     app.logger.exception('[ICE] فشل عند %s', stage)
                     raise RuntimeError(f'توقفت العملية عند {stage}: {str(exc)[:150]}') from exc
@@ -394,7 +400,7 @@ def _process_ice_unity(source, output, png_bytes=None):
         for obj in objects:
             if _object_name(obj)=='IceWall':
                 _delete_unity_object(obj); deleted+=1
-        app.logger.warning('[ICE] إحصائيات: BoxCollider=%d, changed=%d, IceWall deleted=%d, textures=%d', box_count, changed_boxes, deleted, textures)
+        app.logger.warning('[ICE] إحصائيات: BoxCollider=%d, changed=%d, IceWall deleted=%d, IceWall textures replaced=%d', box_count, changed_boxes, deleted, textures)
         if box_count==0 and deleted==0 and textures==0:
             raise ValueError('لم يتم العثور على BoxCollider أو IceWall أو Texture2D قابلة للتعديل.')
         stage='حفظ ملف Unity النهائي بضغط LZMA'
