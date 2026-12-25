@@ -1,11 +1,39 @@
-# ZYRON
+# CHIKO UABE — Web Workspace
 
-Independent Flask app for the ZYRON script-making tools.
+واجهة ويب لمهام CHIKO UABE المبنية على ArisuFxPy 1.25.7.
 
-## Render
+## تشغيل Render
 - Runtime: Python 3
 - Build: `pip install -r requirements.txt`
 - Start: `gunicorn app:app --workers 1 --threads 4 --timeout 180`
-- Environment: `SITE_PASSWORD`, `SECRET_KEY`
+- أضف `SITE_PASSWORD` و `SECRET_KEY` كمتغيرات سرية في Render.
 
-The data-map wall penetration tool accepts a ZIP archive, selects its largest non-directory member, applies the same recursive `false` to `true` MeshCollider modification used by the original UABE tool, serializes the Unity file with mandatory LZMA packing, and returns a ZIP with the modified member in its original location.
+## وظائف الويب المنقولة من البوت
+- تسجيل دخول بكلمة مرور، وإظهار/إخفاء كلمة المرور.
+- خلفية متحركة، مستكشف PathID / Type / Name مع بحث وفرز وتقسيم صفحات.
+- استخراج عنصر واحد أو مجموعة بصيغة TXT أو JSON، حسب PathID أو Type أو Name أو كل العناصر، وتنزيل النتائج في ZIP.
+- استبدال عنصر TXT/JSON واحد، أو تطبيق ملف واحد على PathID متعددة.
+- استبدال متعدد بملفات داخل ZIP، يطابق PathID من اسم الملف، مع إمكانية تحديد النطاق حسب PathID أو Type أو Name أو كل العناصر.
+- قائمة العناصر المستخرجة وسجل العمليات.
+- تعديل JSON مباشرة داخل المحرر.
+- أداة MeshCollider التي تحوّل القيم المنطقية false إلى true داخل كائنات MeshCollider.
+- أداة Avatar Headshot باستخدام PathID وخرائط أسماء العظام المحددة في مصدر البوت.
+- استبدال نص حرفي داخل ملفات TXT الموجودة في ZIP.
+- لوحة ألوان RGB تعرض HEX وRGB وRGBA.
+- خيارات الحفظ Original وLZMA وLZ4 وLZ4HC وNone، وتطبيق الخيار على الحفظ اللاحق. تصبح النسخة الناتجة هي ملف العمل الحالي لمواصلة التعديل.
+
+## اختلافات الويب عن Telegram
+- أوامر Telegram مثل `/start` و`/cancel` ورفع الملف على أجزاء ليست واجهات ويب؛ الرفع هنا يتم من المتصفح بحد أقصى 100MB.
+- اختيار اللغة بأربع لغات في البوت لم يُنقل بعد إلى ترجمة كاملة لواجهة الموقع.
+- نقل ZIP بديل عملي عن إرسال عدة مستندات منفصلة في Telegram، مع مطابقة PathID من اسم كل ملف.
+
+## ملاحظات مهمة قبل الاعتماد
+- منطق API المستعمل في الحفظ والتعديل مأخوذ من مصدر البوت: `ArisuFxPy.load(...)` و`obj.patch(...)` و`parse_as_object().m_Script` و`asset.save()` و`env.file.save(packer=...)`.
+- تم فحص صياغة Python وقوالب Jinja. لم تتوفر مكتبة ArisuFxPy ولا ملفات Unity حقيقية في بيئة البناء، لذلك لم يتم التحقق من الاستبدال والحفظ على ملف Unity فعلي. يجب الاختبار على نسخة غير أصلية قبل استخدام ملفات مهمة.
+- ملفات العمل تحفظ في `/tmp`، وقد تُحذف عند إعادة تشغيل Render؛ نزّل النسخة الناتجة فوراً.
+- ارفع محتويات ZIP إلى جذر مستودع GitHub، ولا ترفع ملف ZIP نفسه إلى جذر الموقع.
+
+## إصلاح قراءة TXT للأنواع المختلفة
+- تم تعطيل قارئ Typetree المسرّع بلغة C في ArisuFxPy واستخدام قارئ Python الاحتياطي، لتفادي أخطاء القراءة الجزئية لبعض الكائنات مثل Texture2D.
+- استخراج TXT للأنواع غير TextAsset يحفظ شجرة الحقول والقيم كاملة بصيغة مقروءة ومتوافقة مع مسار الاستبدال الحالي؛ أما TextAsset فيبقى نصه الأصلي.
+- صيغة JSON تبقى مستقلة كما هي.
