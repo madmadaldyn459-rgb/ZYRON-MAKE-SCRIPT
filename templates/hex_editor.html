@@ -1,0 +1,232 @@
+
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#080812">
+<title>CHIKO UABE | Hex Editor</title>
+<link rel="stylesheet" href="{{url_for('static',filename='style.css')}}">
+</head>
+<body class="hex-page">
+<canvas id="particles" aria-hidden="true"></canvas>
+
+<main class="wrap hex-wrap">
+<header class="row topbar hex-topbar">
+ <div class="brand">
+  <div class="logo">HX</div>
+  <div>
+   <div class="eyebrow">BINARY WORKSPACE</div>
+   <h1>HEX EDITOR</h1>
+   <div class="muted" id="hexFilename">{{filename}}</div>
+  </div>
+ </div>
+ <div class="header-actions">
+  <div class="language-bar compact">
+   <label for="languageSelect">🌐</label>
+   <select id="languageSelect" aria-label="Choose language">
+    <option value="ar">العربية</option>
+    <option value="en">English</option>
+   </select>
+  </div>
+  <a class="btn secondary" href="{{url_for('dashboard')}}">العودة</a>
+ </div>
+</header>
+
+<section class="hex-home-actions glass" id="hexHomeActions">
+ <button type="button" class="hex-home-action primary-action" id="hexHomeSearch">
+  <span class="hex-home-icon">⌕</span>
+  <span>
+   <strong>أدوات البحث والاستخراج</strong>
+   <small>ابحث عن النصوص واعرض النتائج وانتقل إليها</small>
+  </span>
+  <span class="hex-home-arrow">←</span>
+ </button>
+ <button type="button" class="hex-home-action" id="hexHomeContent">
+  <span class="hex-home-icon">▤</span>
+  <span>
+   <strong>إظهار محتوى الملف</strong>
+   <small>فتح محرر HEX وتعديل البايتات</small>
+  </span>
+  <span class="hex-home-arrow">←</span>
+ </button>
+</section>
+
+<div id="hexContentPanel" hidden>
+<section class="hex-toolbar glass">
+ <button type="button" class="hex-tool" id="hexOpenSearch" title="بحث">⌕<span>بحث</span></button>
+ <button type="button" class="hex-tool" id="hexUndo" title="تراجع" disabled>↶<span>تراجع</span></button>
+ <button type="button" class="hex-tool" id="hexCopy" title="نسخ">▢<span>نسخ</span></button>
+ <button type="button" class="hex-tool" id="hexPaste" title="لصق">▣<span>لصق</span></button>
+ <button type="button" class="hex-tool" id="hexSave" title="حفظ التعديلات">▣<span>حفظ</span></button>
+ <span class="hex-toolbar-spacer"></span>
+ <span class="hex-status" id="hexStatus">جاهز</span>
+</section>
+
+<section class="hex-navigation glass">
+ <div class="hex-nav-line">
+  <button type="button" class="btn secondary small" id="hexPrev">السابق</button>
+  <label for="hexOffset">Offset</label>
+  <input id="hexOffset" value="0" inputmode="text" spellcheck="false" aria-label="Offset">
+  <button type="button" class="btn secondary small" id="hexGo">انتقال</button>
+  <button type="button" class="btn secondary small" id="hexNext">التالي</button>
+ </div>
+ <div class="hex-nav-meta">
+  <span class="hex-page-label" id="hexPageLabel">الجزء 1</span>
+  <span class="hex-size" id="hexSize">{{file_size}} bytes</span>
+ </div>
+</section>
+
+<section class="hex-view glass" aria-label="Hex editor">
+ <div class="hex-view-head">
+  <span>OFFSET</span>
+  <span>HEX BYTES</span>
+  <span>ASCII</span>
+ </div>
+ <div id="hexRows" class="hex-rows" tabindex="0" aria-label="Hex bytes editor">
+  <div class="hex-loading">جارٍ تحميل بيانات الملف…</div>
+ </div>
+ <div class="hex-pager">
+  <button type="button" class="btn secondary small" id="hexPrevBottom">السابق</button>
+  <span id="hexPageBottom">الجزء 1</span>
+  <button type="button" class="btn secondary small" id="hexNextBottom">التالي</button>
+ </div>
+ <div class="hex-view-foot">
+  <span id="hexSelection">لم يتم تحديد بايت</span>
+  <span id="hexPageInfo"></span>
+ </div>
+</section>
+
+<section class="hex-help muted">
+ اختر بايتًا لتعديله. اكتب رقمين HEX؛ ويمكنك التنقل بين الأجزاء من أزرار السابق والتالي. تُحفظ التعديلات في نسخة جديدة.
+</section>
+</div>
+
+<dialog id="hexSearchDialog" class="hex-search-dialog">
+ <form method="dialog" class="hex-dialog-head">
+  <div>
+   <div class="eyebrow">FIND IN FILE</div>
+   <h2>البحث في الملف</h2>
+  </div>
+  <button class="dialog-close" value="cancel" aria-label="إغلاق">×</button>
+ </form>
+
+ <div class="hex-search-fields">
+  <section class="hex-search-panel">
+   <div class="hex-panel-title">
+    <span class="hex-panel-icon">⌕</span>
+    <div>
+     <strong>البحث</strong>
+     <small>ابحث عن جميع المواضع التي تحتوي على النص أو القيمة.</small>
+    </div>
+   </div>
+
+   <label for="hexSearchMode">نوع البحث</label>
+   <select id="hexSearchMode">
+    <option value="hex">HEX Fragment</option>
+    <option value="string">String</option>
+    <option value="hex_constant">HEX Constant</option>
+    <option value="dec">DEC Constant</option>
+    <option value="oct">OCT Constant</option>
+    <option value="float">Single precision</option>
+    <option value="double">Double precision</option>
+   </select>
+
+   <label for="hexSearchValue">النص أو القيمة</label>
+   <input id="hexSearchValue" placeholder="مثال: bone" autocomplete="off" spellcheck="false">
+
+   <div class="hex-search-options">
+    <div>
+     <label for="hexSearchWidth">حجم القيمة</label>
+     <select id="hexSearchWidth">
+      <option value="1">1 byte</option>
+      <option value="2">2 bytes</option>
+      <option value="4" selected>4 bytes</option>
+      <option value="8">8 bytes</option>
+     </select>
+    </div>
+    <div>
+     <label for="hexEndian">ترتيب البايتات</label>
+     <select id="hexEndian">
+      <option value="little">Little endian</option>
+      <option value="big">Big endian</option>
+     </select>
+    </div>
+   </div>
+
+   <div class="hex-find-actions">
+    <button type="button" class="btn primary-action" id="hexFind">FIND</button>
+    <button type="button" class="btn secondary" id="hexFindNext" disabled>FIND NEXT</button>
+   </div>
+  </section>
+ </div>
+</dialog>
+
+<dialog id="hexResultsDialog" class="hex-results-dialog">
+ <div class="hex-dialog-head results-dialog-head">
+  <div>
+   <div class="eyebrow">SEARCH RESULTS</div>
+   <h2>نتائج البحث</h2>
+   <p id="hexResultsSummary" class="hex-results-summary-line">لم يتم البحث بعد</p>
+  </div>
+  <button type="button" class="dialog-close" id="hexResultsClose" aria-label="إغلاق">×</button>
+ </div>
+
+ <!-- FIND NEXT متاح أيضًا أثناء عرض النتائج -->
+ <div class="hex-find-actions hex-results-navigation">
+  <button type="button" class="btn secondary" id="hexFindNextResults" disabled>FIND NEXT ⟶</button>
+ </div>
+
+ <div id="hexSearchResults" class="hex-search-results large-results" aria-live="polite">
+  <div class="hex-empty-results">اكتب كلمة ثم اضغط عرض النتائج.</div>
+ </div>
+
+ <section class="hex-replace-panel results-replace-panel">
+  <div class="hex-panel-title">
+   <span class="hex-panel-icon">⇄</span>
+   <div>
+    <strong>استبدال النص</strong>
+    <small id="hexReplaceHint">اختر نتيجة من القائمة ثم اكتب النص البديل.</small>
+   </div>
+  </div>
+
+  <label for="hexReplaceValue">استبدال النص المحدد بـ</label>
+  <input id="hexReplaceValue" placeholder="مثال: true" autocomplete="off" spellcheck="false">
+
+  <div class="hex-replace-actions">
+   <button type="button" class="btn secondary small" id="hexReplaceOne" disabled>استبدال المحدد</button>
+   <button type="button" class="btn primary-action small" id="hexReplaceAll" disabled>استبدال الكل</button>
+  </div>
+ </section>
+</dialog>
+
+<form id="hexSaveForm" hidden>
+ <input type="hidden" name="csrf" value="{{csrf}}">
+</form>
+</main>
+
+<script src="{{url_for('static',filename='app.js')}}"></script>
+<script src="{{url_for('static',filename='hex-editor.js')}}"></script>
+
+<script>
+/* ربط زر FIND NEXT في نافذة النتائج بالزر الأصلي */
+document.addEventListener("DOMContentLoaded",function(){
+ const original=document.getElementById("hexFindNext");
+ const results=document.getElementById("hexFindNextResults");
+
+ if(original&&results){
+  const observer=new MutationObserver(()=>{
+   results.disabled=original.disabled;
+  });
+
+  observer.observe(original,{attributes:true,attributeFilter:["disabled"]});
+
+  results.addEventListener("click",()=>{
+   if(!original.disabled)original.click();
+  });
+ }
+});
+</script>
+
+</body>
+</html>
